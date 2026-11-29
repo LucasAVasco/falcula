@@ -1,6 +1,8 @@
 package process
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +15,10 @@ import (
 
 func newProvider(prepare, main *Command) *Provider {
 	mux := multiplexer.New(func(_ *multiplexer.Client, b []byte) (int, error) { return len(b), nil })
-	return New(&ProviderConfig{Multiplexer: mux, Name: "prov"}, prepare, main)
+	cfg := ProviderConfig{}
+	cfg.Multiplexer = mux
+	cfg.Name = "prov"
+	return New(&cfg, prepare, main)
 }
 
 func TestService_NilCommand_EndsImmediately(t *testing.T) {
@@ -55,7 +60,7 @@ func TestService_NamesAndOptions(t *testing.T) {
 	disabled := true
 	p := newProvider(nil, nil)
 
-	svc := p.NewService(&base.ServiceOpts{StartDisabled: &disabled})
+	svc := p.NewService(&ServiceOpts{ServiceOpts: base.ServiceOpts{StartDisabled: &disabled}})
 	if svc.GetName() != "prov" || p.GetName() != "prov" || !svc.GetOpts().StartDisabled {
 		t.Fatalf("name = %q, opts = %+v", svc.GetName(), svc.GetOpts())
 	}
@@ -83,5 +88,87 @@ func TestService_CommandThatCannotStart_ReportsTheErrorWhenWaiting(t *testing.T)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the callback was not called")
+	}
+}
+
+func runStep(t *testing.T, start func(iface.OnExitCallback) (iface.Step, error)) {
+	t.Helper()
+	step, err := start(func(*iface.ExitInfo, error) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step != nil {
+		if info, err := step.Wait(); err != nil || info.HasError() {
+			t.Fatalf("step failed: info=%+v err=%v", info, err)
+		}
+	}
+}
+
+func TestService_CwdPrecedence(t *testing.T) {
+	testutil.RequireShell(t)
+	provDir := t.TempDir()
+	svcDir := t.TempDir()
+	cmdDir := t.TempDir()
+
+	mux := multiplexer.New(func(_ *multiplexer.Client, b []byte) (int, error) { return len(b), nil })
+	cfg := ProviderConfig{
+		Opts: ProviderOpts{Cwd: provDir},
+	}
+	cfg.Multiplexer = mux
+	cfg.Name = "prov"
+
+	p := New(
+		&cfg,
+		&Command{Shell: true, Command: []string{"touch from_prepare"}},
+		&Command{Dir: cmdDir, Shell: true, Command: []string{"touch from_main"}},
+	)
+
+	// Inherits provider cwd for prepare, uses command.Dir for main
+	svc1 := p.NewService(nil)
+	runStep(t, svc1.Prepare)
+	runStep(t, svc1.Start)
+	if _, err := os.Stat(filepath.Join(provDir, "from_prepare")); err != nil {
+		t.Errorf("prepare did not run in provider cwd: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cmdDir, "from_main")); err != nil {
+		t.Errorf("main did not run in command.Dir: %v", err)
+	}
+
+	// ServiceOpts.Cwd overrides provider cwd (while command.Dir still takes precedence)
+	svc2 := p.NewService(&ServiceOpts{Cwd: &svcDir})
+	runStep(t, svc2.Prepare)
+	if _, err := os.Stat(filepath.Join(svcDir, "from_prepare")); err != nil {
+		t.Errorf("prepare did not run in service cwd override: %v", err)
+	}
+}
+
+func TestDirectNewService_RunsWithoutProvider(t *testing.T) {
+	testutil.RequireShell(t)
+	dir := t.TempDir()
+	disabled := true
+	file := "/abs/main.go"
+
+	mux := multiplexer.New(func(_ *multiplexer.Client, b []byte) (int, error) { return len(b), nil })
+	svc := NewService(
+		&base.ServiceConfig{Multiplexer: mux, Name: "direct"},
+		&Command{Shell: true, Command: []string{"touch prepared"}},
+		&Command{Shell: true, Command: []string{"touch started"}},
+		&ServiceOpts{
+			ServiceOpts: base.ServiceOpts{StartDisabled: &disabled, File: &file},
+			Cwd:         &dir,
+		},
+	)
+
+	if svc.GetName() != "direct" || !svc.GetOpts().StartDisabled || svc.GetFile() != file || svc.Config.Color == nil {
+		t.Fatalf("unexpected direct service config: name=%q opts=%+v file=%q color=%v",
+			svc.GetName(), svc.GetOpts(), svc.GetFile(), svc.Config.Color)
+	}
+
+	runStep(t, svc.Prepare)
+	runStep(t, svc.Start)
+	for _, f := range []string{"prepared", "started"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Errorf("direct service did not create %s in cwd: %v", f, err)
+		}
 	}
 }

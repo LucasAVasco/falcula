@@ -3,20 +3,49 @@ package process
 import (
 	"fmt"
 
+	"github.com/LucasAVasco/falcula/colorgen"
 	"github.com/LucasAVasco/falcula/process"
 	"github.com/LucasAVasco/falcula/provider/adapter"
 	"github.com/LucasAVasco/falcula/provider/base"
 	"github.com/LucasAVasco/falcula/service/iface"
 )
 
-// ServiceOpts is the base options for a process service
-type ServiceOpts = base.ServiceOpts
+// ServiceOpts is the options for a process service
+type ServiceOpts struct {
+	base.ServiceOpts `lua:",inline"`
+	Cwd              *string `lua:"cwd"` // Working directory for the commands. Overrides ProviderOpts.Cwd; overridden by Command.Dir if set
+}
 
 // Service represents a process service
 type Service struct {
 	*base.Service
+	cwd        string
 	prepareCmd *Command
 	mainCmd    *Command
+}
+
+// NewService creates a process service directly without creating a Provider. If config.Color is nil, a new color is assigned
+func NewService(config *base.ServiceConfig, prepareCmd *Command, mainCmd *Command, opts *ServiceOpts) *Service {
+	cfg := *config
+	if cfg.Color == nil {
+		cfg.Color = colorgen.Next()
+	}
+
+	var baseOpts *base.ServiceOpts
+	var cwd string
+	if opts != nil {
+		baseOpts = &opts.ServiceOpts
+		if opts.Cwd != nil {
+			cwd = *opts.Cwd
+		}
+	}
+
+	return &Service{
+		Service:    base.NewService(&cfg, baseOpts),
+		cwd:        cwd,
+		prepareCmd: prepareCmd,
+		mainCmd:    mainCmd,
+	}
 }
 
 func (s *Service) Prepare(callback iface.OnExitCallback) (iface.Step, error) {
@@ -43,8 +72,13 @@ func (s *Service) runCommand(command *Command, callback iface.OnExitCallback) (i
 		return nil, nil
 	}
 
+	dir := s.cwd
+	if command.Dir != "" {
+		dir = command.Dir
+	}
+
 	procOpts := s.NewProcessOptions()
-	procOpts.Dir = command.Dir
+	procOpts.Dir = dir
 	procOpts.Shell = command.Shell
 	procOpts.OnExit = func(info *process.ExitInfo) { callback(info, nil) }
 

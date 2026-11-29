@@ -124,3 +124,116 @@ func TestProvider_ServiceFile_IsRelativeToTheScript(t *testing.T) {
 		}
 	}
 }
+
+func TestProvider_CwdRelativeToScriptAndOverriddenByServiceOrCommand(t *testing.T) {
+	testutil.RequireShell(t)
+	dir := t.TempDir()
+	subDir := filepath.Join(dir, "sub")
+	overrideDir := filepath.Join(dir, "override")
+	cmdDir := filepath.Join(dir, "cmd")
+	for _, d := range []string{subDir, overrideDir, cmdDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r := testruntime.New(t, nil, nil)
+	L := testutil.NewLuaState(t, map[string]testutil.ModuleLoader{"process": testruntime.Configure(r, New())})
+	L.SetGlobal("cmd_dir", lua.LString(cmdDir))
+
+	var services []any
+	L.SetGlobal("capture", L.NewFunction(func(L *lua.LState) int {
+		services = append(services, L.CheckUserData(1).Value)
+		return 0
+	}))
+
+	script := testutil.WriteFile(t, filepath.Join(dir, "main.lua"), `
+		local process = require("process")
+		local provider = process.Provider:new("web", "touch from_prepare", { "touch", "from_main", dir = cmd_dir }, { cwd = "sub" })
+		capture(provider:new_service())
+		capture(provider:new_service({ cwd = "override" }))
+	`)
+	if err := L.DoFile(script); err != nil {
+		t.Fatal(err)
+	}
+
+	runService(t, services[0])
+	runService(t, services[1])
+
+	for _, path := range []string{
+		filepath.Join(subDir, "from_prepare"),
+		filepath.Join(overrideDir, "from_prepare"),
+		filepath.Join(cmdDir, "from_main"),
+	} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("expected file '%s' to be created: %v", path, err)
+		}
+	}
+}
+
+func TestDirectNewServiceAndList(t *testing.T) {
+	testutil.RequireShell(t)
+	dir := t.TempDir()
+	subDir := filepath.Join(dir, "api")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r := testruntime.New(t, nil, nil)
+	L := testutil.NewLuaState(t, map[string]testutil.ModuleLoader{"process": testruntime.Configure(r, New())})
+
+	var services []any
+	L.SetGlobal("capture", L.NewFunction(func(L *lua.LState) int {
+		services = append(services, L.CheckUserData(1).Value)
+		return 0
+	}))
+
+	script := testutil.WriteFile(t, filepath.Join(dir, "main.lua"), `
+		local process = require("process")
+		local svc = process.new_service("api", "touch prep", "touch run", {
+			cwd = "api",
+			file = "api/main.go",
+		})
+		capture(svc)
+
+		local disabled = process.new_service("disabled_svc", nil, "true", { start_disabled = true })
+		capture(disabled)
+
+		local list = process.new_service_list({
+			{ "one", nil, "touch one", { cwd = "api" } },
+			{ "two", "touch two_prep", "touch two_run", { cwd = "api" } },
+		})
+		assert(#list == 2)
+		capture(list[1])
+		capture(list[2])
+
+		local ok, err = pcall(process.new_service_list, { 123 })
+		assert(not ok and tostring(err):find("must be a table"), tostring(err))
+	`)
+	if err := L.DoFile(script); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify metadata on direct services
+	direct := services[0].(iface.Service)
+	if direct.GetName() != "api" || direct.GetOpts().StartDisabled {
+		t.Fatalf("direct service name=%q opts=%+v", direct.GetName(), direct.GetOpts())
+	}
+	if got, want := services[0].(iface.FileOwner).GetFile(), filepath.Join(dir, "api", "main.go"); got != want {
+		t.Errorf("direct service file = %q, want %q", got, want)
+	}
+	disabledSvc := services[1].(iface.Service)
+	if disabledSvc.GetName() != "disabled_svc" || !disabledSvc.GetOpts().StartDisabled {
+		t.Fatalf("disabled service name=%q opts=%+v", disabledSvc.GetName(), disabledSvc.GetOpts())
+	}
+
+	for _, svc := range []*any{&services[0], &services[2], &services[3]} {
+		runService(t, *svc)
+	}
+
+	for _, file := range []string{"prep", "run", "one", "two_prep", "two_run"} {
+		if _, err := os.Stat(filepath.Join(subDir, file)); err != nil {
+			t.Errorf("expected '%s' to be created in api/: %v", file, err)
+		}
+	}
+}
