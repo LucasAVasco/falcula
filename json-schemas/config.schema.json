@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Falcula User Configuration",
+  "description": "Configuration schema for the Falcula user configuration file (config.yaml / config.yml in $FALCULA_CONFIG_DIR or ~/.config/falcula).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "theme": {
+      "description": "Name of the TUI color theme (file name in the themes folder without extension, or a built-in theme such as \"soft\").",
+      "type": "string",
+      "default": "soft",
+      "examples": [
+        "soft",
+        "my-theme"
+      ]
+    }
+  }
+}

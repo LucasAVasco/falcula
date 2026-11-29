@@ -1,0 +1,198 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Falcula TUI Theme",
+  "description": "Configuration schema for Falcula TUI theme files (themes/*.yaml / themes/*.yml). All keys are optional and inherit missing values from the theme specified in \"extends\" (default: \"soft\").",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "extends": {
+      "description": "Name of the base theme to inherit missing color keys from. Defaults to \"soft\" (ignored by the default theme itself).",
+      "type": "string",
+      "default": "soft",
+      "examples": [
+        "soft"
+      ]
+    },
+    "colors": {
+      "description": "General UI colors.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "$ref": "#/definitions/color",
+          "description": "Main background color.",
+          "default": "default"
+        },
+        "foreground": {
+          "$ref": "#/definitions/color",
+          "description": "Primary text color.",
+          "default": "#c5c8c6"
+        },
+        "muted": {
+          "$ref": "#/definitions/color",
+          "description": "Secondary text color (help descriptions, labels).",
+          "default": "#8b919a"
+        },
+        "border": {
+          "$ref": "#/definitions/color",
+          "description": "Unfocused panel border color.",
+          "default": "#4e5561"
+        },
+        "border_focused": {
+          "$ref": "#/definitions/color",
+          "description": "Border and title color of the focused panel.",
+          "default": "#8fa6bf"
+        },
+        "title": {
+          "$ref": "#/definitions/color",
+          "description": "Unfocused panel title color.",
+          "default": "#9ca3ad"
+        },
+        "selection_foreground": {
+          "$ref": "#/definitions/color",
+          "description": "Foreground color of the active cursor/selected item in lists, trees, and tables.",
+          "default": "#1d2026"
+        },
+        "selection_background": {
+          "$ref": "#/definitions/color",
+          "description": "Background color of the active cursor/selected item in lists, trees, and tables.",
+          "default": "#8fa6bf"
+        },
+        "visual_selection_foreground": {
+          "$ref": "#/definitions/color",
+          "description": "Foreground color of visually selected (marked) items in the sidebar.",
+          "default": "#c5c8c6"
+        },
+        "visual_selection_background": {
+          "$ref": "#/definitions/color",
+          "description": "Background color of visually selected (marked) items in the sidebar.",
+          "default": "#3b4252"
+        },
+        "dialog_background": {
+          "$ref": "#/definitions/color",
+          "description": "Background color of modal dialogs.",
+          "default": "#2e333b"
+        },
+        "dialog_foreground": {
+          "$ref": "#/definitions/color",
+          "description": "Text color of modal dialogs.",
+          "default": "#c5c8c6"
+        },
+        "button_foreground": {
+          "$ref": "#/definitions/color",
+          "description": "Foreground color of inactive dialog buttons.",
+          "default": "#c5c8c6"
+        },
+        "button_background": {
+          "$ref": "#/definitions/color",
+          "description": "Background color of inactive dialog buttons.",
+          "default": "#424852"
+        },
+        "button_active_foreground": {
+          "$ref": "#/definitions/color",
+          "description": "Foreground color of the active/focused dialog button.",
+          "default": "#1d2026"
+        },
+        "button_active_background": {
+          "$ref": "#/definitions/color",
+          "description": "Background color of the active/focused dialog button.",
+          "default": "#9fb58f"
+        },
+        "error": {
+          "$ref": "#/definitions/color",
+          "description": "Color for error messages in the debug logs.",
+          "default": "#cf8e78"
+        }
+      }
+    },
+    "status": {
+      "description": "Colors for service statuses shown in the sidebar.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "none": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"none\" status.",
+          "default": "#8b919a"
+        },
+        "preparing": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"preparing\" status.",
+          "default": "#d4c08e"
+        },
+        "ready": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"ready\" status.",
+          "default": "#8fa6bf"
+        },
+        "aborting_prepare": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"aborting_prepare\" status.",
+          "default": "#d4c08e"
+        },
+        "prepare_aborted": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"prepare_aborted\" status.",
+          "default": "#8b919a"
+        },
+        "running": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"running\" status.",
+          "default": "#9fb58f"
+        },
+        "ended": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"ended\" status.",
+          "default": "#8b919a"
+        },
+        "stopping": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"stopping\" status.",
+          "default": "#d4c08e"
+        },
+        "stopped": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"stopped\" status.",
+          "default": "#8b919a"
+        },
+        "disabled": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"disabled\" status.",
+          "default": "#5f6670"
+        },
+        "error": {
+          "$ref": "#/definitions/color",
+          "description": "Color for the \"error\" status.",
+          "default": "#c88585"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "color": {
+      "description": "Color value: a 6-digit hex code (\"#rrggbb\"), a named color (e.g. \"slategray\"), or \"default\" (the terminal's own color).",
+      "type": "string",
+      "minLength": 1,
+      "anyOf": [
+        {
+          "enum": [
+            "default"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9]*$"
+        }
+      ],
+      "examples": [
+        "default",
+        "#8fa6bf",
+        "slategray"
+      ]
+    }
+  }
+}
