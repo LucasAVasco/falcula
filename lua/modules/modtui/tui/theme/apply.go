@@ -32,6 +32,11 @@ func (t *Theme) SelectionStyle() tcell.Style {
 	return tcell.StyleDefault.Foreground(t.SelectionForeground).Background(t.SelectionBackground)
 }
 
+// VisualSelectionStyle is the style of visually selected (marked) items in the sidebar
+func (t *Theme) VisualSelectionStyle() tcell.Style {
+	return tcell.StyleDefault.Foreground(t.VisualSelectionForeground).Background(t.VisualSelectionBackground)
+}
+
 // FocusBorder highlights the border and the title of the box while it has the focus
 func (t *Theme) FocusBorder(box *tview.Box) {
 	box.SetBorderColor(t.Border).SetTitleColor(t.Title)

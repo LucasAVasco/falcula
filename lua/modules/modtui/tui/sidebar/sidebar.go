@@ -4,7 +4,7 @@ package sidebar
 import (
 	"fmt"
 	"slices"
-	"sync/atomic"
+	"sync"
 
 	"github.com/LucasAVasco/falcula/lua/modules/modtui/tui/app"
 	"github.com/LucasAVasco/falcula/lua/modules/modtui/tui/keybinds"
@@ -24,9 +24,15 @@ type Sidebar struct {
 
 	// Widgets
 
-	tree     *tview.TreeView
-	root     *tview.TreeNode
-	selected atomic.Pointer[tview.TreeNode] // Selected node (its text has no colors, they would be hard to read on the selection background)
+	tree *tview.TreeView
+	root *tview.TreeNode
+
+	// Selection and visual mode state (protected by selectionMu)
+	selectionMu        sync.Mutex
+	cursor             *tview.TreeNode // Current cursor node (its text has no colors, they would be hard to read on the selection background)
+	visualMode         bool
+	visualAnchor       *tview.TreeNode
+	confirmedSelection map[*tview.TreeNode]struct{}
 
 	// Callbacks
 	OnError func(err error)
@@ -35,9 +41,10 @@ type Sidebar struct {
 // Create a new side bar widget.
 func New(app *app.App, logFilePath string, th *theme.Theme) *Sidebar {
 	s := Sidebar{
-		app:         app,
-		theme:       th,
-		logFilePath: logFilePath,
+		app:                app,
+		theme:              th,
+		logFilePath:        logFilePath,
+		confirmedSelection: make(map[*tview.TreeNode]struct{}),
 
 		// Callbacks
 		OnError: func(err error) {},
@@ -45,12 +52,12 @@ func New(app *app.App, logFilePath string, th *theme.Theme) *Sidebar {
 
 	s.tree = tview.NewTreeView()
 	s.tree.SetGraphicsColor(th.Border)
-	s.root = s.newNode("Service managers")
+	s.root = s.newNode(sidebarTitle)
 	s.tree.SetRoot(s.root)
 	s.tree.SetCurrentNode(s.root)
-	s.selected.Store(s.root)
+	s.cursor = s.root
 	s.tree.SetChangedFunc(s.onSelectionChanged) // Called in the application goroutine before drawing the nodes
-	s.tree.SetBorder(true).SetTitle("Service managers")
+	s.tree.SetBorder(true).SetTitle(sidebarTitle)
 	th.FocusBorder(s.tree.Box)
 
 	s.setKeyBinds()
@@ -125,8 +132,10 @@ func (s *Sidebar) RemoveManager(man *manager.Manager) error {
 		return fmt.Errorf("manager '%s' not found", man.GetName())
 	}
 
-	// Removes it
+	// Removes it and cleans up any visual selection referencing the manager or its services
+	removed := append([]*tview.TreeNode{node}, node.GetChildren()...)
 	s.root.RemoveChild(node)
+	s.removeNodesFromSelection(removed...)
 
 	// Updates the UI
 	s.app.Draw()
@@ -137,6 +146,7 @@ func (s *Sidebar) RemoveManager(man *manager.Manager) error {
 // RemoveAllManagers removes all managers from the side bar
 func (s *Sidebar) RemoveAllManagers() {
 	s.root.ClearChildren()
+	s.clearSelection()
 
 	// Updates the UI
 	s.app.Draw()
@@ -197,21 +207,31 @@ func (s *Sidebar) generateServiceText(svc *enhanced.EnhancedService, selected bo
 	return tview.Escape(svc.GetName()) + " (" + statusText + ")"
 }
 
-// updateServiceNodeText updates the text of a service node. Does nothing if the node is not a service node
-func (s *Sidebar) updateServiceNodeText(node *tview.TreeNode) {
+// updateServiceNodeTextLocked updates the text of a service node. Does nothing if the node is not a service node
+func (s *Sidebar) updateServiceNodeTextLocked(node *tview.TreeNode, highlighted bool) {
 	if node == nil {
 		return
 	}
 	if svc, ok := node.GetReference().(*enhanced.EnhancedService); ok {
-		node.SetText(s.generateServiceText(svc, node == s.selected.Load()))
+		node.SetText(s.generateServiceText(svc, highlighted))
 	}
 }
 
-// onSelectionChanged updates the texts of the previous and the new selected nodes
+// updateServiceNodeText updates the text of a service node. Does nothing if the node is not a service node
+func (s *Sidebar) updateServiceNodeText(node *tview.TreeNode) {
+	s.selectionMu.Lock()
+	defer s.selectionMu.Unlock()
+
+	s.updateServiceNodeTextLocked(node, s.isNodeHighlightedLocked(node))
+}
+
+// onSelectionChanged updates the cursor and refreshes the visual selection styles and text
 func (s *Sidebar) onSelectionChanged(node *tview.TreeNode) {
-	previous := s.selected.Swap(node)
-	s.updateServiceNodeText(previous)
-	s.updateServiceNodeText(node)
+	s.selectionMu.Lock()
+	defer s.selectionMu.Unlock()
+
+	s.cursor = node
+	s.refreshSelectionVisualsLocked()
 }
 
 // AddService adds a service to the side bar
@@ -246,6 +266,7 @@ func (s *Sidebar) RemoveService(man *manager.Manager, svc *enhanced.EnhancedServ
 
 	// Removes the service node from the manager node children
 	managerNode.RemoveChild(node)
+	s.removeNodesFromSelection(node)
 
 	// Updates the UI
 	s.app.Draw()

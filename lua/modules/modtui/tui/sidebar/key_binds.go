@@ -1,7 +1,9 @@
 package sidebar
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/LucasAVasco/falcula/lua/modules/modtui/tui/keybinds"
@@ -18,15 +20,17 @@ type nodeHandlers struct {
 	OnElse    func() error
 }
 
-// executeFunctionOnCurrentNode executes a function in the current node. The current node can be a manager, a service, or neither. The
-// callback is executed based on the current node type.
+// executeFunctionOnNode executes a function on a single node. The node can be a manager, a service, or neither. The callback is
+// executed based on the node type.
 //
-// If the current node is neither a manager nor a service, `OnElse` is executed. If it is not set, `OnManager` is executed on each manager
-func (s *Sidebar) executeFunctionOnCurrentNode(handlers *nodeHandlers) error {
-	node := s.getCurrentNode()
+// If the node is neither a manager nor a service, `OnElse` is executed. If it is not set, `OnManager` is executed on each manager
+func (s *Sidebar) executeFunctionOnNode(node *tview.TreeNode, handlers *nodeHandlers) error {
+	if node == nil {
+		return nil
+	}
 	nodeReference := node.GetReference()
 
-	// Current node is a manager
+	// Node is a manager
 	if man, ok := nodeReference.(*manager.Manager); ok {
 		if handlers.OnManager == nil {
 			return nil
@@ -35,26 +39,16 @@ func (s *Sidebar) executeFunctionOnCurrentNode(handlers *nodeHandlers) error {
 		return handlers.OnManager(man)
 	}
 
-	// Current node is a service
+	// Node is a service
 	if svc, ok := nodeReference.(*enhanced.EnhancedService); ok {
 		if handlers.OnService == nil {
 			return nil
 		}
 
-		// Gets the manager of the current service
-		var man *manager.Manager
-		s.root.Walk(func(child, parent *tview.TreeNode) bool {
-			if child == node {
-				man = parent.GetReference().(*manager.Manager)
-				return false
-			}
-			return true
-		})
-
-		return handlers.OnService(man, svc)
+		return handlers.OnService(s.parentManagerOf(node), svc)
 	}
 
-	// Current node is neither a manager nor a service
+	// Node is neither a manager nor a service
 	if handlers.OnElse != nil {
 		return handlers.OnElse()
 	}
@@ -73,37 +67,59 @@ func (s *Sidebar) executeFunctionOnCurrentNode(handlers *nodeHandlers) error {
 	return nil
 }
 
+// executeFunctionOnNodes executes the handlers on each target node, joining any errors
+func (s *Sidebar) executeFunctionOnNodes(nodes []*tview.TreeNode, handlers *nodeHandlers) error {
+	var errs []error
+	for _, node := range nodes {
+		if err := s.executeFunctionOnNode(node, handlers); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // serviceLnavFilter returns the Lnav filter expression that matches the logs of a service
 func serviceLnavFilter(svc *enhanced.EnhancedService) string {
 	return fmt.Sprintf(":log_hostname == '%s'", svc.GetName())
 }
 
-// managerLnavFilter returns the Lnav filter expression that matches the logs of all services of a manager
-func managerLnavFilter(man *manager.Manager) string {
-	services := man.GetServices()
-	filters := make([]string, 0, len(services))
-	for _, svc := range services {
-		filters = append(filters, serviceLnavFilter(svc))
+// lnavFilterForNodes returns the combined Lnav filter expression for all target nodes, or an empty string if all logs should be shown
+func (s *Sidebar) lnavFilterForNodes(nodes []*tview.TreeNode) string {
+	var filters []string
+	appendFilter := func(svc *enhanced.EnhancedService) {
+		f := serviceLnavFilter(svc)
+		if !slices.Contains(filters, f) {
+			filters = append(filters, f)
+		}
+	}
+
+	for _, node := range nodes {
+		if node == nil {
+			continue
+		}
+		switch ref := node.GetReference().(type) {
+		case *manager.Manager:
+			for _, svc := range ref.GetServices() {
+				appendFilter(svc)
+			}
+		case *enhanced.EnhancedService:
+			appendFilter(ref)
+		default:
+			return ""
+		}
 	}
 
 	return strings.Join(filters, " or ")
 }
 
-// openCurrentNodeInLnav opens the log file in `Lnav` filtered by the current node
-func (s *Sidebar) openCurrentNodeInLnav() {
+// openSelectedNodesInLnav opens the log file in `Lnav` filtered by all selected nodes (or the current node)
+func (s *Sidebar) openSelectedNodesInLnav() {
+	targets := s.takeActionTargets()
+	filter := s.lnavFilterForNodes(targets)
+
 	var err error
 	s.app.Suspend(func() {
-		err = s.executeFunctionOnCurrentNode(&nodeHandlers{
-			OnManager: func(man *manager.Manager) error {
-				return s.openLogFileInLnav(managerLnavFilter(man))
-			},
-			OnService: func(man *manager.Manager, svc *enhanced.EnhancedService) error {
-				return s.openLogFileInLnav(serviceLnavFilter(svc))
-			},
-			OnElse: func() error {
-				return s.openLogFileInLnav("")
-			},
-		})
+		err = s.openLogFileInLnav(filter)
 	})
 
 	if err != nil {
@@ -111,8 +127,19 @@ func (s *Sidebar) openCurrentNodeInLnav() {
 	}
 }
 
+// handleEnter confirms the active visual selection if in visual mode, or opens the selected nodes in Lnav otherwise
+func (s *Sidebar) handleEnter() {
+	if s.isVisualMode() {
+		s.confirmVisualSelection()
+		return
+	}
+	s.openSelectedNodesInLnav()
+}
+
 // openLogFileInLessSuspended opens the log file in `less`, suspending the text user interface while it runs
 func (s *Sidebar) openLogFileInLessSuspended() {
+	s.clearSelection()
+
 	var err error
 	s.app.Suspend(func() {
 		err = s.openLogFileInLess()
@@ -123,18 +150,20 @@ func (s *Sidebar) openLogFileInLessSuspended() {
 	}
 }
 
-// nodeActionKeyBind creates an asynchronous key bind that executes the handlers on the current node. Errors are reported with the
-// `errPrefix` message
+// nodeActionKeyBind creates a key bind that snapshots the selected nodes (clearing visual mode/selection immediately on the UI
+// thread) and asynchronously executes the handlers on them. Errors are reported with the `errPrefix` message
 func (s *Sidebar) nodeActionKeyBind(key rune, desc, errPrefix string, handlers *nodeHandlers) *keybinds.KeyBind {
 	return &keybinds.KeyBind{
-		Rune:  key,
-		Desc:  desc,
-		Async: true,
+		Rune: key,
+		Desc: desc,
 		Bind: func() {
-			err := s.executeFunctionOnCurrentNode(handlers)
-			if err != nil {
-				s.OnError(fmt.Errorf("%s: %w", errPrefix, err))
-			}
+			targets := s.takeActionTargets()
+			go func() {
+				err := s.executeFunctionOnNodes(targets, handlers)
+				if err != nil {
+					s.OnError(fmt.Errorf("%s: %w", errPrefix, err))
+				}
+			}()
 		},
 	}
 }
@@ -201,11 +230,16 @@ func (s *Sidebar) deleteHandlers(force bool) *nodeHandlers {
 func (s *Sidebar) setKeyBinds() {
 	s.keyBindsHandler = keybinds.NewHandler("Sidebar")
 	s.keyBindsHandler.AddKeyBinds([]*keybinds.KeyBind{
-		// Open current node
-		{Key: tcell.KeyEnter, Desc: "Open current node in Lnav", Bind: s.openCurrentNodeInLnav},
-		{Rune: 'l', Desc: "Open current node in Less", Bind: s.openLogFileInLessSuspended},
-		{Rune: 'L', Desc: "Open current node in Lnav", Bind: s.openCurrentNodeInLnav},
-		{Rune: 'o', Desc: "Open the file of the current node in the editor ($VISUAL or $EDITOR)", Bind: s.openCurrentNodeFiles},
+		// Visual mode and selection
+		{Rune: 'v', Desc: "Start or abort visual mode", Bind: s.toggleVisualMode},
+		{Rune: ' ', Desc: "Toggle node selection and move down", Bind: s.toggleNodeSelectionAndMoveDown},
+		{Key: tcell.KeyEscape, Desc: "Abort visual selection or clear selected nodes", Bind: s.handleEscape},
+
+		// Open selected/current node(s)
+		{Key: tcell.KeyEnter, Desc: "Confirm visual selection or open in Lnav", Bind: s.handleEnter},
+		{Rune: 'l', Desc: "Open log file in Less", Bind: s.openLogFileInLessSuspended},
+		{Rune: 'L', Desc: "Open selected/current node(s) in Lnav", Bind: s.openSelectedNodesInLnav},
+		{Rune: 'o', Desc: "Open the file(s) of the selected/current node(s) in the editor ($VISUAL or $EDITOR)", Bind: s.openSelectedNodesFiles},
 
 		// Restart
 		s.nodeActionKeyBind('r', "Restart current node", "error restarting service", restartHandlers(false)),

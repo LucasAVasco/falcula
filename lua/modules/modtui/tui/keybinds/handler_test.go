@@ -59,6 +59,9 @@ func TestKeyBindNamesAndChildren(t *testing.T) {
 	if name := (&KeyBind{Rune: 'x'}).GetName(); name != "x" {
 		t.Errorf("rune name = %q", name)
 	}
+	if name := (&KeyBind{Rune: ' '}).GetName(); name != "<Space>" {
+		t.Errorf("space rune name = %q", name)
+	}
 	if name := (&KeyBind{Key: tcell.KeyEnter}).GetName(); name != "<Enter>" {
 		t.Errorf("key name = %q", name)
 	}

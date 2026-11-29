@@ -8,6 +8,8 @@ import (
 
 	"github.com/LucasAVasco/falcula/service/enhanced"
 	"github.com/LucasAVasco/falcula/service/manager"
+
+	"github.com/rivo/tview"
 )
 
 // defaultEditor is the editor used when neither `$VISUAL` nor `$EDITOR` is set
@@ -35,11 +37,12 @@ func appendFile(files []string, file string) []string {
 	return append(files, file)
 }
 
-// filesOfCurrentNode returns the files associated with the current node: the file of a service, or the files of the services of a manager
-// (all managers if the current node is the root). The list has no duplicates
-func (s *Sidebar) filesOfCurrentNode() ([]string, error) {
+// filesOfNodes returns the files associated with the given nodes: the file of a service, or the files of the services of a manager
+// (all managers if a node is the root). The list has no duplicates
+func (s *Sidebar) filesOfNodes(nodes []*tview.TreeNode) ([]string, error) {
 	var files []string
-	err := s.executeFunctionOnCurrentNode(&nodeHandlers{
+	singleNode := len(nodes) == 1
+	err := s.executeFunctionOnNodes(nodes, &nodeHandlers{
 		OnManager: func(man *manager.Manager) error {
 			for _, svc := range man.GetServices() {
 				files = appendFile(files, svc.GetFile())
@@ -48,7 +51,10 @@ func (s *Sidebar) filesOfCurrentNode() ([]string, error) {
 		},
 		OnService: func(man *manager.Manager, svc *enhanced.EnhancedService) error {
 			if svc.GetFile() == "" {
-				return fmt.Errorf("service '%s' has no associated file", svc.GetName())
+				if singleNode {
+					return fmt.Errorf("service '%s' has no associated file", svc.GetName())
+				}
+				return nil
 			}
 			files = appendFile(files, svc.GetFile())
 			return nil
@@ -65,10 +71,17 @@ func (s *Sidebar) filesOfCurrentNode() ([]string, error) {
 	return files, nil
 }
 
-// openCurrentNodeFiles opens the files associated with the current node in the user editor, suspending the text user interface while it
-// runs
-func (s *Sidebar) openCurrentNodeFiles() {
-	files, err := s.filesOfCurrentNode()
+// filesOfCurrentNode returns the files associated with the current node: the file of a service, or the files of the services of a manager
+// (all managers if the current node is the root). The list has no duplicates
+func (s *Sidebar) filesOfCurrentNode() ([]string, error) {
+	return s.filesOfNodes([]*tview.TreeNode{s.getCurrentNode()})
+}
+
+// openSelectedNodesFiles opens the files associated with the selected/current node(s) in the user editor, suspending the text user
+// interface while it runs
+func (s *Sidebar) openSelectedNodesFiles() {
+	targets := s.takeActionTargets()
+	files, err := s.filesOfNodes(targets)
 	if err != nil {
 		s.OnError(fmt.Errorf("error opening the associated file: %w", err))
 		return

@@ -17,7 +17,9 @@ type KeyBind struct {
 
 // GetName returns a pretty name for the key bind
 func (k *KeyBind) GetName() string {
-	if k.Rune != 0 {
+	if k.Rune == ' ' {
+		return "<Space>"
+	} else if k.Rune != 0 {
 		return string(k.Rune)
 	} else if k.Key != tcell.Key(0) {
 		return "<" + tcell.KeyNames[k.Key] + ">"

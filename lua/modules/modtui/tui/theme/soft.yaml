@@ -12,6 +12,8 @@ colors:
   title: "#9ca3ad"           # Panel titles
   selection_foreground: "#1d2026"
   selection_background: "#8fa6bf"
+  visual_selection_foreground: "#c5c8c6"
+  visual_selection_background: "#3b4252"
   dialog_background: "#2e333b"
   dialog_foreground: "#c5c8c6"
   button_foreground: "#c5c8c6"

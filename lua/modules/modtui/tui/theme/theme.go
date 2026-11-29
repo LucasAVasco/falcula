@@ -37,8 +37,10 @@ type Theme struct {
 	Border                 tcell.Color
 	BorderFocused          tcell.Color
 	Title                  tcell.Color
-	SelectionForeground    tcell.Color
-	SelectionBackground    tcell.Color
+	SelectionForeground       tcell.Color
+	SelectionBackground       tcell.Color
+	VisualSelectionForeground tcell.Color
+	VisualSelectionBackground tcell.Color
 	DialogBackground       tcell.Color
 	DialogForeground       tcell.Color
 	ButtonForeground       tcell.Color
@@ -58,8 +60,10 @@ var colorKeys = map[string]func(t *Theme) *tcell.Color{
 	"border":                   func(t *Theme) *tcell.Color { return &t.Border },
 	"border_focused":           func(t *Theme) *tcell.Color { return &t.BorderFocused },
 	"title":                    func(t *Theme) *tcell.Color { return &t.Title },
-	"selection_foreground":     func(t *Theme) *tcell.Color { return &t.SelectionForeground },
-	"selection_background":     func(t *Theme) *tcell.Color { return &t.SelectionBackground },
+	"selection_foreground":        func(t *Theme) *tcell.Color { return &t.SelectionForeground },
+	"selection_background":        func(t *Theme) *tcell.Color { return &t.SelectionBackground },
+	"visual_selection_foreground": func(t *Theme) *tcell.Color { return &t.VisualSelectionForeground },
+	"visual_selection_background": func(t *Theme) *tcell.Color { return &t.VisualSelectionBackground },
 	"dialog_background":        func(t *Theme) *tcell.Color { return &t.DialogBackground },
 	"dialog_foreground":        func(t *Theme) *tcell.Color { return &t.DialogForeground },
 	"button_foreground":        func(t *Theme) *tcell.Color { return &t.ButtonForeground },
