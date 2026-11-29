@@ -32,6 +32,8 @@ tasks:
     shell: 'echo "$FALCULA_TASK_NAME|$FALCULA_SUB_TASK_NAME|$FALCULA_PROJECT_DIR|$FALCULA_INVOKE_DIR|$*" > string.out'
   shell_file:
     shell_file: scripts/task.sh
+  shell_file_with_spaces:
+    shell_file: scripts/my task.sh
   inline:
     lua: |
       local out = io.open("inline.out", "w")
@@ -53,6 +55,9 @@ tasks:
 `)
 	testutil.WriteFile(t, filepath.Join(dir, "scripts", "task.sh"), `
 greet() { echo "greet $*" > shell_file.out; }
+`)
+	testutil.WriteFile(t, filepath.Join(dir, "scripts", "my task.sh"), `
+greet() { echo "space $*" > shell_file_space.out; }
 `)
 	testutil.WriteFile(t, filepath.Join(dir, "scripts", "services.lua"), `
 local process = require("falcula.process")
@@ -123,6 +128,13 @@ func TestIntegrationShellFileTask_RunsTheSubtaskFunction(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readOutput(t, filepath.Join(dir, "shell_file.out")); got != "greet world" {
+		t.Fatalf("output = %q", got)
+	}
+
+	if err := app.RunTaskById("shell_file_with_spaces.greet", "world"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readOutput(t, filepath.Join(dir, "shell_file_space.out")); got != "space world" {
 		t.Fatalf("output = %q", got)
 	}
 }

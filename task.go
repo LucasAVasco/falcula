@@ -81,7 +81,7 @@ func (a *App) RunTask(task *project.Task, subTask string, args ...string) error 
 		}
 
 	case task.ShellFile != "":
-		err = a.runTaskShellScript(task, subTask, "source "+task.ShellFile, args)
+		err = a.runTaskShellScript(task, subTask, ". "+shellQuote(task.ShellFile), args)
 		if err != nil {
 			return fmt.Errorf("error running task shell script: %w", err)
 		}
@@ -155,6 +155,11 @@ func (a *App) configureTaskCmd(cmd *exec.Cmd, task *project.Task, subTask string
 	cmd.Env = append(cmd.Env, "FALCULA_INVOKE_DIR="+a.invokeDir)
 	cmd.Env = append(cmd.Env, "FALCULA_TASK_NAME="+task.Name)
 	cmd.Env = append(cmd.Env, "FALCULA_SUB_TASK_NAME="+subTask)
+}
+
+// shellQuote quotes a string for POSIX sh using single quotes
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // runTaskShellScript runs a shell script code with the given arguments and executes a subtask of it
