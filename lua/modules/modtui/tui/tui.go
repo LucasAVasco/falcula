@@ -85,14 +85,18 @@ func (t *Tui) Show() error {
 		t.newApp()
 
 		for _, manager := range t.config.Runtime.GetManagers() {
-			err := t.AddManagerToSidebar(manager)
-			if err != nil {
+			if err := t.mainPage.SideBar.AddManager(manager); err != nil {
 				return fmt.Errorf("error adding manager to sidebar: %w", err)
+			}
+			for _, svc := range manager.GetServices() {
+				if err := t.mainPage.SideBar.AddService(manager, svc); err != nil {
+					return fmt.Errorf("error adding service to sidebar: %w", err)
+				}
 			}
 		}
 
-		t.SetAvailableScriptArgs(t.config.Runtime.GetScriptAvailableArgs())
-		t.SetCurrentScriptArgs(t.config.Runtime.GetScriptCurrentArgs())
+		t.argsView.SetAvailableArgs(t.config.Runtime.GetScriptAvailableArgs())
+		t.argsView.SetCurrentArgs(t.config.Runtime.GetScriptCurrentArgs())
 	}
 
 	// The logs are shown in the text user interface

@@ -112,3 +112,61 @@ func TestClosePersistentTui_FromRawOutputMode(t *testing.T) {
 		t.Fatalf("mode = %v, tui = %v; want no session", CurrentMode(), getTui())
 	}
 }
+
+func TestStandbyAltT_DisabledInRawModeAndNonInteractive(t *testing.T) {
+	t.Cleanup(ClosePersistentTui)
+
+	// RawMode: true must never start a standby listener
+	r := testruntime.New(t, nil, nil)
+	rawMod := testruntime.Configure(r, New(&Config{RawMode: true}))
+	rawMod.EnableStandbyAltT()
+
+	current.mutex.Lock()
+	if current.listener != nil || current.mode != ModeNone {
+		current.mutex.Unlock()
+		t.Fatalf("RawMode must not start standby listener: listener=%v mode=%v", current.listener, current.mode)
+	}
+	current.mutex.Unlock()
+
+	// Non-interactive (CI=true or non-TTY pipe) must never start a standby listener even when RawMode is false
+	t.Setenv("CI", "true")
+	mod := testruntime.Configure(r, New(&Config{RawMode: false}))
+	mod.EnableStandbyAltT()
+
+	current.mutex.Lock()
+	if current.listener != nil || current.mode != ModeNone {
+		current.mutex.Unlock()
+		t.Fatalf("CI environment must not start standby listener: listener=%v mode=%v", current.listener, current.mode)
+	}
+	current.mutex.Unlock()
+}
+
+func TestStandbyAltT_OnAltT_CreatesAndShowsTuiWhenNeverShown(t *testing.T) {
+	t.Cleanup(ClosePersistentTui)
+
+	runtime := testruntime.New(t, nil, nil)
+	screen := tcell.NewSimulationScreen("UTF-8")
+
+	// Simulate the standby Alt+T callback firing before tui.show() was ever called
+	if CurrentMode() != ModeNone || getTui() != nil {
+		t.Fatalf("expected clean initial session, got mode=%v tui=%v", CurrentMode(), getTui())
+	}
+
+	err := showTui(func() *tui.Tui {
+		return tui.New(&tui.Config{
+			Runtime:     runtime,
+			Screen:      screen,
+			OnRawOutput: enterRawOutput,
+			OnQuit:      quit,
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if CurrentMode() != ModeTui || getTui() == nil {
+		t.Fatalf("expected ModeTui with created Tui, got mode=%v tui=%v", CurrentMode(), getTui())
+	}
+	ui := getTui()
+	ClosePersistentTui()
+	ui.WaitForHide()
+}

@@ -79,6 +79,15 @@ func (m *Module) GetTui() *tui.Tui {
 	return getTui()
 }
 
+// EnableStandbyAltT starts listening for Alt+T so the user can open the TUI even if the Lua script never called `tui.show()`.
+// Does nothing in raw mode or non-interactive terminals
+func (m *Module) EnableStandbyAltT() {
+	if m.tuiConfig.RawMode {
+		return
+	}
+	startStandbyAltT(m.ShowTui)
+}
+
 // ShowTui shows the text user interface (does nothing in raw mode)
 func (m *Module) ShowTui() error {
 	return m.showTui(false)
@@ -128,6 +137,7 @@ func (m *Module) showTui(argsPage bool) error {
 
 // Close closes the module. Can be called multiple times
 func (m *Module) Close() error {
+	stopStandbyAltT()
 	if t := getTui(); t != nil {
 		t.RemoveAllManagersFromSidebar()
 	}

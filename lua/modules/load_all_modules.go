@@ -71,6 +71,7 @@ func (l *Loader) LoadAllModules(config *AllModulesLoaderOptions) {
 	l.LoadModule("falcula.template", modtemplate.New())
 	l.LoadModule("falcula.path", modpath.New())
 	l.LoadModule("falcula.tui", tuiModule)
+	tuiModule.EnableStandbyAltT()
 	l.LoadModule("falcula.fs", modfs.New())
 
 	// Service providers modules

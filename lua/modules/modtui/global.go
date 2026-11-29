@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"sync"
 
+	"github.com/LucasAVasco/falcula/internal/terminal"
 	"github.com/LucasAVasco/falcula/lua/modules/modtui/rawinput"
 	"github.com/LucasAVasco/falcula/lua/modules/modtui/tui"
 )
@@ -27,8 +28,8 @@ type session struct {
 	mutex       sync.Mutex
 	tui         *tui.Tui
 	mode        Mode
-	listener    *rawinput.Listener // Waits for Alt+T in raw output mode (nil if not listening)
-	stopSignals func()             // Stops handling Ctrl+C in raw output mode (nil if not handling)
+	listener    *rawinput.Listener // Waits for Alt+T in standby or raw output mode (nil if not listening)
+	stopSignals func()             // Stops handling Ctrl+C while the listener is active (nil if not handling)
 }
 
 var current session
@@ -76,6 +77,48 @@ func showTui(newTui func() *tui.Tui) error {
 	return t.Show()
 }
 
+// startStandbyAltT starts listening for Alt+T on os.Stdin while the TUI has not been shown yet (ModeNone), provided falcula is running
+// in an interactive terminal. Keeps ModeNone so scripts without tui.show() still exit normally when finished
+func startStandbyAltT(onAltT func() error) {
+	if terminal.NonInteractiveReason() != terminal.ReasonNone {
+		return
+	}
+	startStandbyAltTOn(os.Stdin, onAltT)
+}
+
+// startStandbyAltTOn starts the standby Alt+T listener on the given input file (separated for testing with a PTY)
+func startStandbyAltTOn(input *os.File, onAltT func() error) {
+	current.mutex.Lock()
+	defer current.mutex.Unlock()
+
+	if current.mode != ModeNone || current.listener != nil {
+		return
+	}
+
+	listener, err := rawinput.Listen(input)
+	if err != nil {
+		return
+	}
+
+	current.listener = listener
+	// Restore termios on Ctrl+C before re-raising SIGINT so the terminal is never left in cbreak/noecho mode
+	current.stopSignals = handleInterrupt(func() {
+		stopStandbyAltT()
+		reRaiseInterrupt()
+	})
+	go showTuiOnAltT(listener, onAltT)
+}
+
+// stopStandbyAltT stops the standby Alt+T listener if the session is still in ModeNone (does not affect ModeTui or ModeRawOutput)
+func stopStandbyAltT() {
+	current.mutex.Lock()
+	defer current.mutex.Unlock()
+
+	if current.mode == ModeNone {
+		current.stopRawOutputWithoutLock()
+	}
+}
+
 // enterRawOutput hides the text user interface and prints the logs in the terminal. The services keep running. Alt+T shows the text user
 // interface again and Ctrl+C quits
 func enterRawOutput() {
@@ -102,11 +145,13 @@ func enterRawOutput() {
 
 	current.listener = listener
 	fmt.Println("falcula: raw output mode - press Alt+T to open the text user interface, Ctrl+C to quit")
-	go showTuiOnAltT(listener)
+	go showTuiOnAltT(listener, func() error {
+		return showTui(func() *tui.Tui { return t })
+	})
 }
 
-// showTuiOnAltT shows the text user interface when the listener detects Alt+T
-func showTuiOnAltT(listener *rawinput.Listener) {
+// showTuiOnAltT runs `onAltT` when the listener detects Alt+T
+func showTuiOnAltT(listener *rawinput.Listener, onAltT func() error) {
 	if !listener.Wait() {
 		return // Stopped
 	}
@@ -117,11 +162,13 @@ func showTuiOnAltT(listener *rawinput.Listener) {
 		return
 	}
 	current.listener = nil // Already ended
-	t := current.tui
+	if current.stopSignals != nil {
+		current.stopSignals()
+		current.stopSignals = nil
+	}
 	current.mutex.Unlock()
 
-	err := showTui(func() *tui.Tui { return t })
-	if err != nil {
+	if err := onAltT(); err != nil {
 		fmt.Fprintf(os.Stderr, "falcula: error showing the text user interface: %v\n", err)
 	}
 }
@@ -170,9 +217,9 @@ func HideTui() {
 
 // ClosePersistentTui closes (deletes) the persistent text user interface and restores the terminal
 func ClosePersistentTui() {
-	quit()
-
 	current.mutex.Lock()
+	current.stopRawOutputWithoutLock()
+	current.mode = ModeNone
 	t := current.tui
 	current.tui = nil
 	current.mutex.Unlock()
