@@ -14,6 +14,7 @@ import (
 
 // MainPage is the main page widget of the application
 type MainPage struct {
+	app             *app.App
 	keyBindsHandler *keybinds.Handler
 	help            *help.HelpWidget
 
@@ -32,6 +33,7 @@ type MainPage struct {
 
 func New(app *app.App, logFilePath string, help *help.HelpWidget, th *theme.Theme) *MainPage {
 	m := MainPage{
+		app:  app,
 		help: help,
 
 		// Callbacks
@@ -74,4 +76,32 @@ func New(app *app.App, logFilePath string, help *help.HelpWidget, th *theme.Them
 // to the standard output (raw stdout mode)
 func (m *MainPage) GetPrimitive() tview.Primitive {
 	return m.mainFlex
+}
+
+// focusWidgets returns the main page panels in focus cycling order
+func (m *MainPage) focusWidgets() []tview.Primitive {
+	return []tview.Primitive{
+		m.SideBar.GetPrimitive(),
+		m.ServiceLogs.GetPrimitive(),
+		m.DebugLogs.GetPrimitive(),
+	}
+}
+
+// cycleFocus moves focus forward (delta > 0) or backward (delta < 0) among the main page panels
+func (m *MainPage) cycleFocus(delta int) {
+	widgets := m.focusWidgets()
+	current := m.app.GetFocus()
+	index := -1
+	for i, w := range widgets {
+		if w == current {
+			index = i
+			break
+		}
+	}
+
+	next := 0
+	if index >= 0 {
+		next = (index + delta + len(widgets)) % len(widgets)
+	}
+	m.app.SetFocus(widgets[next])
 }

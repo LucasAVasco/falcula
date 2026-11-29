@@ -203,19 +203,17 @@ func (s *Sidebar) removeNodesFromSelection(nodes ...*tview.TreeNode) {
 	s.refreshSelectionVisualsLocked()
 }
 
-// parentManagerOf returns the manager that owns the service node, or nil if not found
+// parentManagerOf returns the manager that owns the service node, or nil if not found.
+// Iterates GetChildren() directly instead of TreeNode.Walk because Walk mutates internal TreeNode fields and is not safe to call
+// concurrently with TreeView.Draw
 func (s *Sidebar) parentManagerOf(target *tview.TreeNode) *manager.Manager {
-	var man *manager.Manager
-	s.root.Walk(func(child, parent *tview.TreeNode) bool {
-		if child == target {
-			if parent != nil {
-				man, _ = parent.GetReference().(*manager.Manager)
-			}
-			return false
+	for _, manNode := range s.root.GetChildren() {
+		if slices.Contains(manNode.GetChildren(), target) {
+			man, _ := manNode.GetReference().(*manager.Manager)
+			return man
 		}
-		return true
-	})
-	return man
+	}
+	return nil
 }
 
 // normalizeTargetNodes removes redundant descendants from a list of target nodes so actions are not executed twice on the same

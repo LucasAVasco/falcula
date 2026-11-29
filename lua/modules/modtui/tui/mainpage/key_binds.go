@@ -1,10 +1,15 @@
 package mainpage
 
-import "github.com/LucasAVasco/falcula/lua/modules/modtui/tui/keybinds"
+import (
+	"github.com/LucasAVasco/falcula/lua/modules/modtui/tui/keybinds"
+
+	"github.com/gdamore/tcell/v2"
+)
 
 func (m *MainPage) setMainPageKeyBinds() {
 	m.keyBindsHandler = keybinds.NewHandler("Main page")
 	m.keyBindsHandler.AddChildHandler(m.SideBar.GetKeyBindsHandler())
+	m.keyBindsHandler.AddChildHandler(m.ServiceLogs.GetKeyBindsHandler())
 
 	m.keyBindsHandler.AddKeyBinds([]*keybinds.KeyBind{
 		// Exit
@@ -13,22 +18,16 @@ func (m *MainPage) setMainPageKeyBinds() {
 			Desc: "Exit (switch to raw output mode or quit falcula)",
 			Bind: func() { m.OnExit() },
 		},
-		// Scroll the logs
+		// Focus navigation
 		{
-			Rune: 'g',
-			Desc: "Scroll to the beginning of the logs",
-			Bind: func() {
-				m.ServiceLogs.ScrollToBeginning()
-				m.DebugLogs.ScrollToBeginning()
-			},
+			Key:  tcell.KeyTab,
+			Desc: "Switch to the next panel",
+			Bind: func() { m.cycleFocus(1) },
 		},
 		{
-			Rune: 'G',
-			Desc: "Scroll to the end of the logs",
-			Bind: func() {
-				m.ServiceLogs.ScrollToEnd()
-				m.DebugLogs.ScrollToEnd()
-			},
+			Key:  tcell.KeyBacktab,
+			Desc: "Switch to the previous panel",
+			Bind: func() { m.cycleFocus(-1) },
 		},
 		// Other pages
 		{
@@ -41,8 +40,13 @@ func (m *MainPage) setMainPageKeyBinds() {
 			Rune: '?',
 			Desc: "Open the help menu",
 			Bind: func() {
+				previousFocus := m.app.GetFocus()
 				m.help.Open(m.keyBindsHandler, func() {
-					m.SideBar.SetFocus()
+					if previousFocus != nil {
+						m.app.SetFocus(previousFocus)
+					} else {
+						m.SideBar.SetFocus()
+					}
 				})
 			},
 		},

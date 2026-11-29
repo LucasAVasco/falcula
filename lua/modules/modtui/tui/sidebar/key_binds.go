@@ -226,10 +226,42 @@ func (s *Sidebar) deleteHandlers(force bool) *nodeHandlers {
 	}
 }
 
+// halfPageHeight returns half of the sidebar's inner viewport height (at least 1)
+func (s *Sidebar) halfPageHeight() int {
+	_, _, _, height := s.tree.GetInnerRect()
+	return max(height/2, 1)
+}
+
+func (s *Sidebar) scrollDown() {
+	s.tree.Move(s.halfPageHeight())
+}
+
+func (s *Sidebar) scrollUp() {
+	s.tree.Move(-s.halfPageHeight())
+}
+
+func (s *Sidebar) goToTop() {
+	if count := len(s.visibleNodes()); count > 0 {
+		s.tree.Move(-count)
+	}
+}
+
+func (s *Sidebar) goToBottom() {
+	if count := len(s.visibleNodes()); count > 0 {
+		s.tree.Move(count)
+	}
+}
+
 // setKeyBinds sets the key binds for the side bar
 func (s *Sidebar) setKeyBinds() {
 	s.keyBindsHandler = keybinds.NewHandler("Sidebar")
 	s.keyBindsHandler.AddKeyBinds([]*keybinds.KeyBind{
+		// Navigation
+		{Key: tcell.KeyCtrlD, Desc: "Scroll down half a page", Bind: s.scrollDown},
+		{Key: tcell.KeyCtrlU, Desc: "Scroll up half a page", Bind: s.scrollUp},
+		{Rune: 'g', Desc: "Go to the top", Bind: s.goToTop},
+		{Rune: 'G', Desc: "Go to the bottom", Bind: s.goToBottom},
+
 		// Visual mode and selection
 		{Rune: 'v', Desc: "Start or abort visual mode", Bind: s.toggleVisualMode},
 		{Rune: ' ', Desc: "Toggle node selection and move down", Bind: s.toggleNodeSelectionAndMoveDown},

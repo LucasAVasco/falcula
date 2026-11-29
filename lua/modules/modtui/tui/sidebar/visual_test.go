@@ -318,3 +318,29 @@ func TestVisualMode_RemovingNodeCleansUpSelection(t *testing.T) {
 		t.Errorf("removing manager must clean up child selections, got %d", len(f.sidebar.confirmedSelection))
 	}
 }
+
+func TestNavigation_TopBottomAndHalfPageScroll(t *testing.T) {
+	f := newVisualFixture(t)
+	f.sidebar.tree.SetRect(0, 0, 30, 8) // inner height = 6, half-page = 3
+
+	// Visible order: root, manA, svcA1, svcA2, manB, svcB1, svcB2
+	f.sidebar.goToBottom()
+	if got := f.sidebar.getCurrentNode().GetReference(); got != f.svcB2 {
+		t.Fatalf("goToBottom cursor = %v, want svcB2", got)
+	}
+
+	f.sidebar.scrollUp() // 3 steps up: svcB2 -> svcB1 -> manB -> svcA2
+	if got := f.sidebar.getCurrentNode().GetReference(); got != f.svcA2 {
+		t.Fatalf("scrollUp cursor = %v, want svcA2", got)
+	}
+
+	f.sidebar.goToTop()
+	if got := f.sidebar.getCurrentNode(); got != f.sidebar.root {
+		t.Fatalf("goToTop cursor = %v, want root", got)
+	}
+
+	f.sidebar.scrollDown() // 3 steps down: root -> manA -> svcA1 -> svcA2
+	if got := f.sidebar.getCurrentNode().GetReference(); got != f.svcA2 {
+		t.Fatalf("scrollDown cursor = %v, want svcA2", got)
+	}
+}
