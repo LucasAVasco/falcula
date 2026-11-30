@@ -23,10 +23,12 @@ func GetCurrentVersionString() (string, error) {
 
 func init() {
 	var err error
-	CurrentVersionString, err = GetCurrentVersionString()
-	if err != nil {
-		CurrentVersionString = ""
-		return
+	if CurrentVersionString == "" {
+		CurrentVersionString, err = GetCurrentVersionString()
+		if err != nil {
+			CurrentVersionString = ""
+			return
+		}
 	}
 
 	CurrentVersion, err = FromString(CurrentVersionString)

@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./... && go vet -tags integration ./...
+
+      - name: Unit tests
+        run: go test -race ./...
+
+      - name: Integration tests
+        run: go test -race -tags integration -run '^TestIntegration' ./...
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build release archives
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          targets=(
+            "linux/amd64"
+            "linux/arm64"
+            "darwin/amd64"
+            "darwin/arm64"
+            "windows/amd64"
+            "windows/arm64"
+          )
+
+          ldflags="-s -w -X github.com/LucasAVasco/falcula/version.CurrentVersionString=${VERSION}"
+
+          for target in "${targets[@]}"; do
+            IFS='/' read -r goos goarch <<< "$target"
+            stage="dist/stage_${goos}_${goarch}"
+            mkdir -p "$stage"
+
+            bin="falcula"
+            if [ "$goos" = "windows" ]; then
+              bin="falcula.exe"
+            fi
+
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+              go build -trimpath -ldflags "$ldflags" -o "${stage}/${bin}" ./cmd/falcula
+            cp README.md "${stage}/"
+
+            archive="falcula_${VERSION}_${goos}_${goarch}"
+            if [ "$goos" = "windows" ]; then
+              (cd "$stage" && zip -q "../${archive}.zip" "$bin" README.md)
+            else
+              tar -C "$stage" -czf "dist/${archive}.tar.gz" "$bin" README.md
+            fi
+
+            rm -rf "$stage"
+          done
+
+          (cd dist && sha256sum falcula_* > checksums.txt)
+
+      - name: Create GitHub Release
+        if: ${{ vars.ACTQEMU != 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--generate-notes --verify-tag)
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG" dist/* "${flags[@]}"
