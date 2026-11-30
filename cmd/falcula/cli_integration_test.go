@@ -124,6 +124,22 @@ func TestIntegrationCLI_Errors_ExitWithNonZeroCode(t *testing.T) {
 	if out, code := runCLI(t, outside, "task", "list"); code == 0 || !strings.Contains(out, "project file not found") {
 		t.Errorf("outside a project = %q (exit %d)", out, code)
 	}
+
+	luaErrDir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(luaErrDir, "fail.lua"), `error("boom from file")`)
+	testutil.WriteFile(t, filepath.Join(luaErrDir, "falcula.yaml"), `
+tasks:
+  fail_inline:
+    lua: 'error("boom inline")'
+  fail_file:
+    lua_file: fail.lua
+`)
+	if out, code := runCLI(t, luaErrDir, "--raw", "run", "fail_inline"); code == 0 || !strings.Contains(out, "boom inline") {
+		t.Errorf("failing lua task in raw mode = %q (exit %d), want non-zero exit", out, code)
+	}
+	if out, code := runCLI(t, luaErrDir, "--raw", "run", "fail_file"); code == 0 || !strings.Contains(out, "boom from file") {
+		t.Errorf("failing lua_file task in raw mode = %q (exit %d), want non-zero exit", out, code)
+	}
 }
 
 func TestIntegrationCLI_NoTerminal_ForcesRawMode(t *testing.T) {

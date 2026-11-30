@@ -52,6 +52,8 @@ tasks:
     lua_file: scripts/services.lua
   broken:
     lua: "error('broken script')"
+  broken_file:
+    lua_file: scripts/broken.lua
 `)
 	testutil.WriteFile(t, filepath.Join(dir, "scripts", "task.sh"), `
 greet() { echo "greet $*" > shell_file.out; }
@@ -59,6 +61,7 @@ greet() { echo "greet $*" > shell_file.out; }
 	testutil.WriteFile(t, filepath.Join(dir, "scripts", "my task.sh"), `
 greet() { echo "space $*" > shell_file_space.out; }
 `)
+	testutil.WriteFile(t, filepath.Join(dir, "scripts", "broken.lua"), `error('broken script file')`)
 	testutil.WriteFile(t, filepath.Join(dir, "scripts", "services.lua"), `
 local process = require("falcula.process")
 local manager = require("falcula.manager")
@@ -215,9 +218,12 @@ func TestIntegrationErrors(t *testing.T) {
 		t.Error("an unknown task must return an error")
 	}
 
-	// A Lua error is logged (the script is user code) and does not stop the application
-	if err := app.RunTaskById("broken"); err != nil {
-		t.Errorf("a Lua runtime error must be logged, not returned: %v", err)
+	// In raw mode, Lua runtime errors must be returned so falcula exits with a non-zero code
+	if err := app.RunTaskById("broken"); err == nil || !strings.Contains(err.Error(), "broken script") {
+		t.Errorf("broken lua task error = %v, want 'broken script'", err)
+	}
+	if err := app.RunTaskById("broken_file"); err == nil || !strings.Contains(err.Error(), "broken script file") {
+		t.Errorf("broken lua_file task error = %v, want 'broken script file'", err)
 	}
 }
 

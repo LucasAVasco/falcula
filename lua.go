@@ -84,6 +84,9 @@ func (a *App) runLuaOnce(config *runLuaConfig) (bool, error) {
 	// An interrupted script fails on purpose and must not run its subtask
 	interrupted := config.Runtime.Interrupted()
 	if err != nil && !interrupted {
+		if a.rawMode || modtui.CurrentMode() == modtui.ModeNone {
+			return false, err
+		}
 		config.Runtime.Logger.LogError(err)
 	}
 
