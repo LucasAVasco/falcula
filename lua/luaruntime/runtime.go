@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/LucasAVasco/falcula/cliparser"
 	"github.com/LucasAVasco/falcula/lua/luaruntime/ioredirect"
 	"github.com/LucasAVasco/falcula/lua/luaruntime/logger"
 	"github.com/LucasAVasco/falcula/project"
@@ -42,6 +43,7 @@ type Runtime struct {
 	// Script arguments
 	scriptCurrentArgs        []string
 	scriptAvailableArgs      [][]string
+	parsedArgs               *cliparser.Result
 	onSetScriptCurrentArgs   func(args []string)
 	onSetScriptAvailableArgs func(args [][]string)
 }

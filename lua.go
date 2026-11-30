@@ -8,14 +8,16 @@ import (
 	"github.com/LucasAVasco/falcula/lua/luaruntime"
 	"github.com/LucasAVasco/falcula/lua/modules"
 	"github.com/LucasAVasco/falcula/lua/modules/modtui"
+	"github.com/LucasAVasco/falcula/project"
 )
 
 // runLuaConfig is the configuration required to run a Lua code or file
 type runLuaConfig struct {
 	Runtime *luaruntime.Runtime
-	Code    string   // Lua code to run. Ignored if `File` is set
-	File    string   // Path to the Lua file
-	Args    []string // Arguments provided to the code or file
+	Task    *project.Task // Optional task metadata (used to re-parse CLI args when re-running from the TUI)
+	Code    string        // Lua code to run. Ignored if `File` is set
+	File    string        // Path to the Lua file
+	Args    []string      // Arguments provided to the code or file
 
 	// Called after the code or file is executed and before waiting for the user to close the TUI. Optional (can be nil)
 	AfterRun func(runtime *luaruntime.Runtime) error
@@ -105,6 +107,15 @@ func (a *App) runLuaOnce(config *runLuaConfig) (bool, error) {
 
 	config.File = config.Runtime.GetLastExecutedFile()
 	config.Args = *newArgs
+	if config.Task != nil && config.Task.CLI != nil {
+		parsed, err := config.Task.CLI.Parse("falcula run "+config.Task.Name, config.Args)
+		if err != nil {
+			config.Runtime.Logger.LogError(fmt.Errorf("invalid arguments for task '%s': %w", config.Task.Name, err))
+			config.Runtime.SetParsedArgs(nil)
+		} else {
+			config.Runtime.SetParsedArgs(parsed)
+		}
+	}
 	return true, nil
 }
 

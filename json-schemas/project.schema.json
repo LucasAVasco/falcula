@@ -168,6 +168,10 @@
               "type": "null"
             }
           ]
+        },
+        "cli": {
+          "$ref": "#/definitions/cliCommand",
+          "description": "Declarative CLI parser specification (flags, positional arguments, subcommands, validation, help text, and shell completions) for this task."
         }
       },
       "oneOf": [
@@ -192,6 +196,160 @@
           ]
         }
       ]
+    },
+    "cliFlag": {
+      "description": "Definition of a CLI flag (e.g. -t, --tmpdir, --tmpdir=/tmp).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "short": {
+          "description": "Single alphanumeric character short flag (without '-'). '-h' is reserved for help.",
+          "type": "string",
+          "pattern": "^[a-gi-zA-Z0-9]$"
+        },
+        "description": {
+          "description": "Human-readable description shown in --help and shell completions.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Value type of the flag.",
+          "type": "string",
+          "enum": [
+            "string",
+            "int",
+            "float",
+            "bool",
+            "string[]"
+          ],
+          "default": "string"
+        },
+        "default": {
+          "description": "Default value when the flag is not provided."
+        },
+        "required": {
+          "description": "Whether the flag must be provided.",
+          "type": "boolean",
+          "default": false
+        },
+        "regex": {
+          "description": "Regular expression pattern used to validate the flag value.",
+          "type": "string"
+        },
+        "choices": {
+          "description": "Allowed values for the flag (also offered in shell completions).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "cliPositional": {
+      "description": "Definition of a positional CLI argument.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "description": "Argument name used in --help and positional_map.",
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "description": "Human-readable description shown in --help and shell completions.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Value type of the positional argument.",
+          "type": "string",
+          "enum": [
+            "string",
+            "int",
+            "float",
+            "bool"
+          ],
+          "default": "string"
+        },
+        "default": {
+          "description": "Default value when the argument is omitted."
+        },
+        "required": {
+          "description": "Whether the positional argument must be provided.",
+          "type": "boolean",
+          "default": false
+        },
+        "variadic": {
+          "description": "Collects all remaining positional arguments into a list (only allowed on the last positional argument).",
+          "type": "boolean",
+          "default": false
+        },
+        "regex": {
+          "description": "Regular expression pattern used to validate the argument value.",
+          "type": "string"
+        },
+        "choices": {
+          "description": "Allowed values for the argument (also offered in shell completions).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "cliCommand": {
+      "description": "Definition of a CLI command or subcommand (flags, positional arguments, subcommands, description, and examples).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "Description of the command or subcommand shown in --help and shell completions.",
+          "type": "string"
+        },
+        "examples": {
+          "description": "Usage examples shown in --help.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "flags": {
+          "description": "Flags accepted by this command (inherited by subcommands). Keys are long flag names without '--'.",
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/definitions/cliFlag"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "positional": {
+          "description": "Positional arguments accepted by this command, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/cliPositional"
+          }
+        },
+        "subcommands": {
+          "description": "Subcommands of this command.",
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/definitions/cliCommand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
     }
   }
 }

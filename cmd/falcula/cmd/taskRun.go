@@ -71,6 +71,8 @@ falcula task run innerProject1:innerProject2:taskName arg1 arg2`,
 }
 
 func init() {
+	// Stop flag parsing after the task name so task flags (-t, --flag, --help, --) are passed verbatim to the task's CLI parser
+	taskRunCmd.Flags().SetInterspersed(false)
 	taskCmd.AddCommand(taskRunCmd)
 	rootCmd.AddCommand(taskRunCmd) // Alias to run tasks with `falcula run <task-name>`
 }

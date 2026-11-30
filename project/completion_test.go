@@ -111,3 +111,46 @@ func TestCompleteTaskArgs(t *testing.T) {
 		t.Error("an unknown task must fail")
 	}
 }
+
+func TestCompleteTaskArgs_WithCLISpecAndMenuPaths(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "falcula.yaml"), `
+tasks:
+  deploy:
+    shell: 'true'
+    cli:
+      description: Deploy app
+      flags:
+        tmpdir:
+          short: t
+          description: Temp dir
+      subcommands:
+        up:
+          description: Start services
+        down:
+          description: Stop services
+`)
+	p, err := LoadProject(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Subcommand completion with descriptions
+	got, ok, err := p.CompleteTaskArgs("deploy", nil, "")
+	want := []string{"down\tStop services", "up\tStart services"}
+	if err != nil || !ok || !slices.Equal(got, want) {
+		t.Fatalf("subcommand completion = %q, %v, %v; want %q", got, ok, err, want)
+	}
+
+	// Flag completion
+	got, ok, err = p.CompleteTaskArgs("deploy", []string{"up"}, "--t")
+	if err != nil || !ok || !slices.Equal(got, []string{"--tmpdir\tTemp dir"}) {
+		t.Fatalf("flag completion = %q, %v, %v", got, ok, err)
+	}
+
+	// AvailableArgs falls back to CLI subcommand paths when `args:` is omitted
+	avail := p.Tasks["deploy"].AvailableArgs()
+	if len(avail) != 2 || !slices.Equal(avail[0], []string{"down"}) || !slices.Equal(avail[1], []string{"up"}) {
+		t.Fatalf("AvailableArgs = %v, want [[down] [up]]", avail)
+	}
+}

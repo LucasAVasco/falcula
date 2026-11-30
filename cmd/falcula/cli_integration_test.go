@@ -245,3 +245,66 @@ tasks:
 		}
 	}
 }
+
+func TestIntegrationCLI_TaskCLIParser(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "falcula.yaml"), `
+tasks:
+  deploy:
+    lua: |
+      local p = require('falcula.cmd').get_parsed_args()
+      print('cmd=' .. table.concat(p.command, '.') ..
+            ' tmpdir=' .. p.flags.tmpdir ..
+            ' verbose=' .. tostring(p.flags.verbose) ..
+            ' env=' .. p.positional_map.env ..
+            ' extra=' .. table.concat(p.positional_map.extra, ','))
+    cli:
+      description: Deploy services
+      examples:
+        - "falcula run deploy -t /tmp staging"
+      flags:
+        tmpdir:
+          short: t
+          type: string
+          default: /tmp
+          regex: "^/"
+          description: Temporary directory
+        verbose:
+          short: v
+          type: bool
+          default: false
+          description: Verbose logging
+      positional:
+        - name: env
+          type: string
+          required: true
+          choices: [dev, staging, prod]
+        - name: extra
+          type: string
+          variadic: true
+`)
+
+	// Flags + '--' end-of-flags compatibility with Cobra
+	out, code := runCLI(t, dir, "--raw", "run", "deploy", "-v", "--tmpdir=/var/tmp", "--", "staging", "--literal", "-h")
+	if code != 0 || !strings.Contains(out, "cmd= tmpdir=/var/tmp verbose=true env=staging extra=--literal,-h") {
+		t.Fatalf("deploy with flags and '--' = %q (exit %d)", out, code)
+	}
+
+	// Task --help prints task help (not Cobra's `falcula run` help)
+	out, code = runCLI(t, dir, "--raw", "run", "deploy", "--help")
+	if code != 0 || !strings.Contains(out, "Deploy services") || !strings.Contains(out, "--tmpdir") {
+		t.Fatalf("deploy --help = %q (exit %d)", out, code)
+	}
+
+	// Validation failure returns non-zero exit code
+	out, code = runCLI(t, dir, "--raw", "run", "deploy", "--tmpdir=relative", "dev")
+	if code == 0 || !strings.Contains(out, "does not match pattern") {
+		t.Fatalf("invalid regex should fail: %q (exit %d)", out, code)
+	}
+
+	// Shell completion for task flags via Cobra __complete
+	out, code = runCLI(t, dir, "__complete", "run", "deploy", "--t")
+	if code != 0 || !strings.Contains(out, "--tmpdir\tTemporary directory") {
+		t.Fatalf("__complete for task flags = %q (exit %d)", out, code)
+	}
+}

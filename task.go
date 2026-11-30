@@ -1,12 +1,14 @@
 package falcula
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
 
+	"github.com/LucasAVasco/falcula/cliparser"
 	"github.com/LucasAVasco/falcula/lua/luaruntime"
 	"github.com/LucasAVasco/falcula/lua/modules/modtui"
 	"github.com/LucasAVasco/falcula/process"
@@ -59,6 +61,19 @@ func (a *App) RunTask(task *project.Task, subTask string, args ...string) error 
 	// modtui does not closes the TUI when it is closed. The TUI is persistent across runs. Need to close it manually
 	defer modtui.ClosePersistentTui()
 
+	// Parse and validate task CLI arguments before running the task if a `cli` specification is configured
+	if task.CLI != nil {
+		parsed, err := task.CLI.Parse("falcula run "+task.Name, args)
+		if errors.Is(err, cliparser.ErrHelpRequested) {
+			fmt.Print(parsed.HelpText)
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("invalid arguments for task '%s': %w", task.Name, err)
+		}
+		runtime.SetParsedArgs(parsed)
+	}
+
 	// Changes to task directory
 	err = os.Chdir(task.Cwd)
 	if err != nil {
@@ -72,6 +87,7 @@ func (a *App) RunTask(task *project.Task, subTask string, args ...string) error 
 	case task.Lua != "":
 		err = a.runLua(&runLuaConfig{
 			Runtime:  runtime,
+			Task:     task,
 			Code:     task.Lua,
 			Args:     args,
 			AfterRun: runSubTaskAfterRun(subTask, args),
@@ -89,6 +105,7 @@ func (a *App) RunTask(task *project.Task, subTask string, args ...string) error 
 	case task.LuaFile != "":
 		err = a.runLua(&runLuaConfig{
 			Runtime:  runtime,
+			Task:     task,
 			File:     task.LuaFile,
 			Args:     args,
 			AfterRun: runSubTaskAfterRun(subTask, args),

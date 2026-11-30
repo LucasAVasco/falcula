@@ -43,17 +43,39 @@ func (p *Project) CompleteTaskName(toComplete string) (candidates []string, hasP
 	return candidates, hasProjects, nil
 }
 
-// CompleteTaskArgs returns the next argument of the argument sets (`args` option) of the task that start with the typed arguments and
-// `toComplete`. The task identifier may have a sub-task (".sub-task"). Only the projects in the task identifier are loaded. `ok` is false
-// if the task has no argument sets (the caller can complete something else, e.g. files)
+// CompleteTaskArgs returns the next argument candidates from the task's `cli` parser specification and/or `args` presets that match the
+// typed arguments and `toComplete`. The task identifier may have a sub-task (".sub-task"). Only the projects in the task identifier are
+// loaded. `ok` is false if no completion spec applies or the shell should fall back to file completion
 func (p *Project) CompleteTaskArgs(taskID string, typed []string, toComplete string) (candidates []string, ok bool, err error) {
 	taskName, _, _ := strings.Cut(taskID, ".")
 	task, err := p.GetTaskByName(taskName)
 	if err != nil {
 		return nil, false, err
 	}
-	if len(task.Args) == 0 {
+	if task.CLI == nil && len(task.Args) == 0 {
 		return nil, false, nil
+	}
+
+	seen := make(map[string]struct{})
+	addCandidate := func(cand string) {
+		val, _, _ := strings.Cut(cand, "\t")
+		if val == "" {
+			return
+		}
+		if _, exists := seen[val]; exists {
+			return
+		}
+		seen[val] = struct{}{}
+		candidates = append(candidates, cand)
+	}
+
+	allowFileComp := false
+	if task.CLI != nil {
+		cliCandidates, fileComp := task.CLI.Complete(typed, toComplete)
+		for _, cand := range cliCandidates {
+			addCandidate(cand)
+		}
+		allowFileComp = fileComp
 	}
 
 	for _, args := range task.Args {
@@ -61,9 +83,13 @@ func (p *Project) CompleteTaskArgs(taskID string, typed []string, toComplete str
 			continue
 		}
 		// NOTE(LucasAVasco): an empty argument can not be offered (the shells ignore empty candidates)
-		if next := args[len(typed)]; next != "" && strings.HasPrefix(next, toComplete) && !slices.Contains(candidates, next) {
-			candidates = append(candidates, next)
+		if next := args[len(typed)]; next != "" && strings.HasPrefix(next, toComplete) {
+			addCandidate(next)
 		}
+	}
+
+	if len(candidates) == 0 && allowFileComp {
+		return nil, false, nil
 	}
 
 	slices.Sort(candidates)

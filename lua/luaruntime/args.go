@@ -1,5 +1,17 @@
 package luaruntime
 
+import "github.com/LucasAVasco/falcula/cliparser"
+
+// SetParsedArgs sets the parsed CLI arguments for the current task run (nil if the task has no `cli` specification)
+func (r *Runtime) SetParsedArgs(parsed *cliparser.Result) {
+	r.parsedArgs = parsed
+}
+
+// GetParsedArgs returns the parsed CLI arguments for the current task run (nil if the task has no `cli` specification)
+func (r *Runtime) GetParsedArgs() *cliparser.Result {
+	return r.parsedArgs
+}
+
 // GetScriptCurrentArgs gets the current arguments for the current running script
 func (r *Runtime) GetScriptCurrentArgs() []string {
 	return r.scriptCurrentArgs
