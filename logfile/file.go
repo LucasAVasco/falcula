@@ -6,8 +6,14 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"time"
 )
+
+// SanitizeHostname formats a service name as a valid syslog_log hostname for Lnav by replacing spaces with underscores
+func SanitizeHostname(name string) string {
+	return strings.ReplaceAll(name, " ", "_")
+}
 
 // New creates a new log file in the temporary directory of the current user. You need to close and delete the log file manually.
 func New() (*os.File, error) {

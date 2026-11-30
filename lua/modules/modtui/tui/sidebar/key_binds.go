@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LucasAVasco/falcula/logfile"
 	"github.com/LucasAVasco/falcula/lua/modules/modtui/tui/keybinds"
 	"github.com/LucasAVasco/falcula/service/enhanced"
 	"github.com/LucasAVasco/falcula/service/manager"
@@ -80,7 +81,7 @@ func (s *Sidebar) executeFunctionOnNodes(nodes []*tview.TreeNode, handlers *node
 
 // serviceLnavFilter returns the Lnav filter expression that matches the logs of a service
 func serviceLnavFilter(svc *enhanced.EnhancedService) string {
-	return fmt.Sprintf(":log_hostname == '%s'", svc.GetName())
+	return fmt.Sprintf(":log_hostname == '%s'", logfile.SanitizeHostname(svc.GetName()))
 }
 
 // lnavFilterForNodes returns the combined Lnav filter expression for all target nodes, or an empty string if all logs should be shown

@@ -291,6 +291,12 @@ func TestVisualMode_LnavFilterAndEditorFilesForMultipleNodes(t *testing.T) {
 	if got := f.sidebar.lnavFilterForNodes([]*tview.TreeNode{f.sidebar.root}); got != "" {
 		t.Errorf("lnavFilterForNodes(root) = %q, want empty", got)
 	}
+
+	// Spaces in service names are replaced with underscores in Lnav filters
+	spacedSvc := f.manA.AddService(&testservice.Service{Name: "my web service"}, nil)
+	if got, want := serviceLnavFilter(spacedSvc), ":log_hostname == 'my_web_service'"; got != want {
+		t.Errorf("serviceLnavFilter(spaced) = %q, want %q", got, want)
+	}
 }
 
 func TestVisualMode_RemovingNodeCleansUpSelection(t *testing.T) {

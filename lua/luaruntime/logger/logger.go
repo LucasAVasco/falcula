@@ -51,8 +51,9 @@ func New() (*Logger, error) {
 		lines := strings.SplitSeq(str, "\n")
 
 		for line := range lines {
-			// Uses the 'syslog_log' format recognized by 'Lnav'
-			logFileLine := time.Now().Format(time.RFC3339) + " " + name + " " + level + "[" + strconv.Itoa(int(id)) + "]: " + line + "\n"
+			// Uses the 'syslog_log' format recognized by 'Lnav' (hostnames cannot contain spaces)
+			hostname := logfile.SanitizeHostname(name)
+			logFileLine := time.Now().Format(time.RFC3339) + " " + hostname + " " + level + "[" + strconv.Itoa(int(id)) + "]: " + line + "\n"
 
 			_, err := l.logFile.Write([]byte(logFileLine))
 			if err != nil {

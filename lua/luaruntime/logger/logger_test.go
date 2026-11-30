@@ -47,6 +47,32 @@ func TestServiceLogs_AreWrittenToTheLogFileAndTheHandler(t *testing.T) {
 	}
 }
 
+func TestServiceLogs_ReplacesSpacesInSyslogHostname(t *testing.T) {
+	l := newLogger(t)
+
+	var uiLogs strings.Builder
+	l.SetOnServiceLog(func(b []byte) (int, error) { return uiLogs.Write(b) })
+
+	client := l.GetServicesMultiplexer().NewClient("my web service", "stdout", color.New(color.FgRed))
+	if _, err := client.Write([]byte("hello\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	content, err := os.ReadFile(l.GetLogFilePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pattern := regexp.MustCompile(`^\S+ my_web_service stdout\[\d+\]: hello\n$`)
+	if !pattern.Match(content) {
+		t.Errorf("log file content = %q, want hostname with underscores", content)
+	}
+
+	if got := uiLogs.String(); !strings.Contains(got, "my web service stdout: ") {
+		t.Errorf("UI logs = %q, want original service name with spaces", got)
+	}
+}
+
 func TestDebugAndErrorLogs_UseTheirHandlers(t *testing.T) {
 	l := newLogger(t)
 
