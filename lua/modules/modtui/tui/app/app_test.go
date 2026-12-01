@@ -62,3 +62,32 @@ func TestStart_AlreadyRunning_ReturnsFalse(t *testing.T) {
 	a.Stop()
 	waitEnd(t, ended)
 }
+
+func TestRunUpdateDraw_BeforeStartWhileRunningAndDuringStop(t *testing.T) {
+	a := newTestApp()
+
+	// Before Start: runs synchronously
+	ran := false
+	a.RunUpdateDraw(func() { ran = true })
+	if !ran {
+		t.Fatal("RunUpdateDraw must execute synchronously when app is not running")
+	}
+
+	ended := make(chan error, 1)
+	a.Start(func(err error) { ended <- err })
+
+	// While running: runs on event loop
+	count := 0
+	a.RunUpdateDraw(func() { count++ })
+	if count != 1 {
+		t.Fatalf("count = %d, want 1", count)
+	}
+
+	// Concurrent Stop must not deadlock RunUpdateDraw
+	a.Stop()
+	a.RunUpdateDraw(func() { count++ })
+	waitEnd(t, ended)
+	if count != 2 {
+		t.Fatalf("count after Stop = %d, want 2", count)
+	}
+}

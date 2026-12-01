@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/LucasAVasco/falcula/internal/testutil/testruntime"
@@ -38,4 +40,37 @@ func TestShow_PopulatesPreExistingManagersAndServices(t *testing.T) {
 			t.Errorf("sidebar must display pre-existing item %q when TUI is opened lazily", label)
 		}
 	}
+}
+
+// Regression test for the TreeView.Draw index out of range [-1] panic when RemoveAllManagersFromSidebar races with Draw()
+func TestSidebar_ConcurrentClearAndAddDuringDraw_DoesNotPanic(t *testing.T) {
+	tt := newTestTui(t)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	// Goroutine 1: simulates script re-runs from the arguments tab clearing and repopulating the sidebar
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 40; i++ {
+			man := manager.New(fmt.Sprintf("man-%d", i))
+			svc1 := man.AddService(&testservice.Service{Name: "svc1"}, nil)
+			svc2 := man.AddService(&testservice.Service{Name: "svc2"}, nil)
+			_ = tt.AddManagerToSidebar(man)
+			_ = tt.AddServiceToSidebar(man, svc1)
+			_ = tt.AddServiceToSidebar(man, svc2)
+			_ = tt.UpdateServiceStatusInSidebar(man, svc1)
+			tt.RemoveAllManagersFromSidebar()
+		}
+	}()
+
+	// Goroutine 2: triggers frequent draws concurrently (simulating focusMainPage / screen redraws)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 40; i++ {
+			tt.app.Draw()
+		}
+	}()
+
+	wg.Wait()
 }

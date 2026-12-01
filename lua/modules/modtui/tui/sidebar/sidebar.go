@@ -110,46 +110,46 @@ func (s *Sidebar) HasManager(man *manager.Manager) bool {
 
 // AddManager adds a manager to the side bar
 func (s *Sidebar) AddManager(man *manager.Manager) error {
-	if s.HasManager(man) {
-		return fmt.Errorf("manager '%s' already exists", man.GetName())
-	}
+	var err error
+	s.app.RunUpdateDraw(func() {
+		if s.getManagerNode(man) != nil {
+			err = fmt.Errorf("manager '%s' already exists", man.GetName())
+			return
+		}
 
-	// Creates a new manager node and adds it to the root
-	newNode := s.newNode(tview.Escape(man.GetName())).SetReference(man).SetSelectable(true)
-	s.root.AddChild(newNode)
-
-	// Updates the UI
-	s.app.Draw()
-
-	return nil
+		// Creates a new manager node and adds it to the root
+		newNode := s.newNode(tview.Escape(man.GetName())).SetReference(man).SetSelectable(true)
+		s.root.AddChild(newNode)
+	})
+	return err
 }
 
 // RemoveManager removes a manager from the side bar
 func (s *Sidebar) RemoveManager(man *manager.Manager) error {
-	// Gets the manager node
-	node := s.getManagerNode(man)
-	if node == nil {
-		return fmt.Errorf("manager '%s' not found", man.GetName())
-	}
+	var err error
+	s.app.RunUpdateDraw(func() {
+		// Gets the manager node
+		node := s.getManagerNode(man)
+		if node == nil {
+			err = fmt.Errorf("manager '%s' not found", man.GetName())
+			return
+		}
 
-	// Removes it and cleans up any visual selection referencing the manager or its services
-	removed := append([]*tview.TreeNode{node}, node.GetChildren()...)
-	s.root.RemoveChild(node)
-	s.removeNodesFromSelection(removed...)
-
-	// Updates the UI
-	s.app.Draw()
-
-	return nil
+		// Removes it and cleans up any visual selection referencing the manager or its services
+		removed := append([]*tview.TreeNode{node}, node.GetChildren()...)
+		s.root.RemoveChild(node)
+		s.removeNodesFromSelection(removed...)
+	})
+	return err
 }
 
 // RemoveAllManagers removes all managers from the side bar
 func (s *Sidebar) RemoveAllManagers() {
-	s.root.ClearChildren()
-	s.clearSelection()
-
-	// Updates the UI
-	s.app.Draw()
+	s.app.RunUpdateDraw(func() {
+		s.root.ClearChildren()
+		s.tree.SetCurrentNode(s.root)
+		s.clearSelection()
+	})
 }
 
 // }}}
@@ -236,58 +236,59 @@ func (s *Sidebar) onSelectionChanged(node *tview.TreeNode) {
 
 // AddService adds a service to the side bar
 func (s *Sidebar) AddService(man *manager.Manager, svc *enhanced.EnhancedService) error {
-	// Checks if the service already exists
-	managerNode, serviceNode, err := s.getServiceNode(man, svc)
-	if err != nil {
-		return fmt.Errorf("error checking if service exists: %w", err)
-	}
+	var err error
+	s.app.RunUpdateDraw(func() {
+		// Checks if the service already exists
+		managerNode, serviceNode, lookupErr := s.getServiceNode(man, svc)
+		if lookupErr != nil {
+			err = fmt.Errorf("error checking if service exists: %w", lookupErr)
+			return
+		}
 
-	if serviceNode != nil {
-		return fmt.Errorf("service '%s' already exists in manager '%s'", svc.GetName(), man.GetName())
-	}
+		if serviceNode != nil {
+			err = fmt.Errorf("service '%s' already exists in manager '%s'", svc.GetName(), man.GetName())
+			return
+		}
 
-	// Creates the new service node and adds it to the manager node as a child
-	newNode := s.newNode("").SetReference(svc).SetSelectable(true)
-	s.updateServiceNodeText(newNode)
-	managerNode.AddChild(newNode)
-
-	// Updates the UI
-	s.app.Draw()
-
-	return nil
+		// Creates the new service node and adds it to the manager node as a child
+		newNode := s.newNode("").SetReference(svc).SetSelectable(true)
+		s.updateServiceNodeText(newNode)
+		managerNode.AddChild(newNode)
+	})
+	return err
 }
 
 // RemoveService removes a service from the side bar
 func (s *Sidebar) RemoveService(man *manager.Manager, svc *enhanced.EnhancedService) error {
-	managerNode, node, err := s.getExistingServiceNode(man, svc)
-	if err != nil {
-		return err
-	}
+	var err error
+	s.app.RunUpdateDraw(func() {
+		managerNode, node, lookupErr := s.getExistingServiceNode(man, svc)
+		if lookupErr != nil {
+			err = lookupErr
+			return
+		}
 
-	// Removes the service node from the manager node children
-	managerNode.RemoveChild(node)
-	s.removeNodesFromSelection(node)
-
-	// Updates the UI
-	s.app.Draw()
-
-	return nil
+		// Removes the service node from the manager node children
+		managerNode.RemoveChild(node)
+		s.removeNodesFromSelection(node)
+	})
+	return err
 }
 
 // UpdateServiceStatus updates the status of a service in the side bar
 func (s *Sidebar) UpdateServiceStatus(man *manager.Manager, svc *enhanced.EnhancedService) error {
-	_, node, err := s.getExistingServiceNode(man, svc)
-	if err != nil {
-		return err
-	}
+	var err error
+	s.app.RunUpdateDraw(func() {
+		_, node, lookupErr := s.getExistingServiceNode(man, svc)
+		if lookupErr != nil {
+			err = lookupErr
+			return
+		}
 
-	// Updates the service text
-	s.updateServiceNodeText(node)
-
-	// Updates the UI
-	s.app.Draw()
-
-	return nil
+		// Updates the service text
+		s.updateServiceNodeText(node)
+	})
+	return err
 }
 
 // }}}

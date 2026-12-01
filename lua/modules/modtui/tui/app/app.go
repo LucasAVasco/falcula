@@ -3,6 +3,7 @@ package app
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/rivo/tview"
 )
@@ -98,5 +99,48 @@ func (a *App) Draw() {
 	// NOTE(LucasAVasco): the Draw method may cause some child widgets to also call the Draw method, it must not hold the mutex
 	if a.IsRunning() {
 		a.Application.Draw()
+	}
+}
+
+// RunUpdateDraw executes f on the application's event loop goroutine and redraws the screen if the application is running.
+// If the application is not running (e.g. before Start, after Stop, or in unit tests), f is executed synchronously.
+// If the application stops before the queued update is processed, RunUpdateDraw returns without blocking.
+//
+// Must NOT be called from inside the application's event loop goroutine (e.g. inside an input handler).
+func (a *App) RunUpdateDraw(f func()) {
+	a.mutex.Lock()
+	running := a.running
+	started, ended := a.started, a.ended
+	a.mutex.Unlock()
+
+	if !running {
+		f()
+		return
+	}
+
+	select {
+	case <-started:
+	case <-ended:
+		f()
+		return
+	}
+
+	done := make(chan struct{})
+	var executed atomic.Bool
+	go func() {
+		a.Application.QueueUpdateDraw(func() {
+			if executed.CompareAndSwap(false, true) {
+				f()
+			}
+		})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-ended:
+		if executed.CompareAndSwap(false, true) {
+			f()
+		}
 	}
 }

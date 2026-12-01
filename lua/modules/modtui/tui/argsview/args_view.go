@@ -103,20 +103,21 @@ func (a *ArgsView) GetPrimitive() tview.Primitive {
 
 // SetCurrentArgs sets the current command arguments in the view
 func (a *ArgsView) SetCurrentArgs(args []string) {
-	a.currentArgsPreview.SetText("Current arguments: " + tview.Escape(FormatArgs(args)))
-	a.app.Draw()
+	a.app.RunUpdateDraw(func() {
+		a.currentArgsPreview.SetText("Current arguments: " + tview.Escape(FormatArgs(args)))
+	})
 }
 
 // SetAvailableArgs sets the available command arguments in the list. The user can select one of them
 func (a *ArgsView) SetAvailableArgs(argsList [][]string) {
-	a.availableArgsTable.Clear()
+	a.app.RunUpdateDraw(func() {
+		a.availableArgsTable.Clear()
 
-	for i, arg := range argsList {
-		cell := tview.NewTableCell(tview.Escape(FormatArgs(arg))).SetReference(arg)
-		a.availableArgsTable.SetCell(i, 0, cell)
-	}
-
-	a.app.Draw()
+		for i, arg := range argsList {
+			cell := tview.NewTableCell(tview.Escape(FormatArgs(arg))).SetReference(arg)
+			a.availableArgsTable.SetCell(i, 0, cell)
+		}
+	})
 }
 
 // FocusAvailableArgs focuses the available arguments list
